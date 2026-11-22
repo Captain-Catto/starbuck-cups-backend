@@ -27,6 +27,22 @@ const parseIdList = (value: unknown): string[] => {
     .filter(Boolean);
 };
 
+// Public search endpoints must only ever expose active records. The filter is
+// fixed server-side: never build it from query params (Meili filter injection).
+const PUBLIC_ACTIVE_FILTER = "isActive = true";
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_LIMIT = 50;
+const MAX_OFFSET = 1000;
+
+const clampInt = (value: unknown, fallback: number, max: number): number => {
+  const n = Number.parseInt(String(value ?? ""), 10);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.min(n, max);
+};
+const clampLimit = (value: unknown, fallback = 20) => clampInt(value, fallback, MAX_LIMIT) || fallback;
+const clampOffset = (value: unknown) => clampInt(value, 0, MAX_OFFSET);
+const safeIds = (value: unknown) => parseIdList(value).filter((id) => SAFE_ID.test(id)).slice(0, 50);
+
 export class SearchController {
   // ==================== PRODUCT SEARCH ====================
 
@@ -43,24 +59,21 @@ export class SearchController {
         categoryIds,
         colorIds,
         capacityIds,
-        isActive = true,
         sortBy = "relevance",
       } = req.query;
 
       const options: SearchOptions = {
-        limit: Number(limit),
-        offset: Number(offset),
+        limit: clampLimit(limit),
+        offset: clampOffset(offset),
       };
 
       // Thêm filters nếu có
       const filters: string[] = [];
 
-      if (isActive !== undefined) {
-        filters.push(`isActive = ${isActive}`);
-      }
+      filters.push(PUBLIC_ACTIVE_FILTER);
 
       if (categoryIds) {
-        const ids = parseIdList(categoryIds);
+        const ids = safeIds(categoryIds);
         if (ids.length > 0) {
           filters.push(
             `categories.id IN [${ids.map((id) => `"${id}"`).join(", ")}]`
@@ -69,7 +82,7 @@ export class SearchController {
       }
 
       if (colorIds) {
-        const ids = parseIdList(colorIds);
+        const ids = safeIds(colorIds);
         if (ids.length > 0) {
           filters.push(
             `colors.id IN [${ids.map((id) => `"${id}"`).join(", ")}]`
@@ -78,7 +91,7 @@ export class SearchController {
       }
 
       if (capacityIds) {
-        const ids = parseIdList(capacityIds);
+        const ids = safeIds(capacityIds);
         if (ids.length > 0) {
           filters.push(
             `capacity.id IN [${ids.map((id) => `"${id}"`).join(", ")}]`
@@ -107,8 +120,8 @@ export class SearchController {
         data: results,
         query: q,
         pagination: {
-          limit: Number(limit),
-          offset: Number(offset),
+          limit: clampLimit(limit),
+          offset: clampOffset(offset),
           total: results.estimatedTotalHits,
         },
       });
@@ -131,7 +144,8 @@ export class SearchController {
       const { q = "", limit = 10 } = req.query;
 
       const results = await meilisearchService.searchProducts(String(q), {
-        limit: Number(limit),
+        limit: clampLimit(limit),
+        filters: [PUBLIC_ACTIVE_FILTER],
       });
 
       res.json({
@@ -163,7 +177,8 @@ export class SearchController {
       // Sử dụng search với facets để lấy thông tin facet
       const results = await meilisearchService.searchProducts("", {
         limit: 0,
-        facets: ["categories.name", "colors.name", "capacity.name", "isActive"],
+        filters: [PUBLIC_ACTIVE_FILTER],
+        facets: ["categories.name", "colors.name", "capacity.name"],
       });
 
       res.json({
@@ -187,16 +202,14 @@ export class SearchController {
    */
   async searchCategories(req: Request, res: Response) {
     try {
-      const { q = "", limit = 20, offset = 0, isActive = true } = req.query;
+      const { q = "", limit = 20, offset = 0 } = req.query;
 
       const options: SearchOptions = {
-        limit: Number(limit),
-        offset: Number(offset),
+        limit: clampLimit(limit),
+        offset: clampOffset(offset),
       };
 
-      if (isActive !== undefined) {
-        options.filters = [`isActive = ${isActive}`];
-      }
+      options.filters = [PUBLIC_ACTIVE_FILTER];
 
       const results = await meilisearchService.searchCategories(
         String(q),
@@ -225,7 +238,8 @@ export class SearchController {
       const { q = "", limit = 10 } = req.query;
 
       const results = await meilisearchService.searchCategories(String(q), {
-        limit: Number(limit),
+        limit: clampLimit(limit),
+        filters: [PUBLIC_ACTIVE_FILTER],
       });
 
       res.json({
@@ -253,16 +267,14 @@ export class SearchController {
    */
   async searchColors(req: Request, res: Response) {
     try {
-      const { q = "", limit = 20, offset = 0, isActive = true } = req.query;
+      const { q = "", limit = 20, offset = 0 } = req.query;
 
       const options: SearchOptions = {
-        limit: Number(limit),
-        offset: Number(offset),
+        limit: clampLimit(limit),
+        offset: clampOffset(offset),
       };
 
-      if (isActive !== undefined) {
-        options.filters = [`isActive = ${isActive}`];
-      }
+      options.filters = [PUBLIC_ACTIVE_FILTER];
 
       const results = await meilisearchService.searchColors(String(q), options);
 
@@ -288,7 +300,8 @@ export class SearchController {
       const { q = "", limit = 10 } = req.query;
 
       const results = await meilisearchService.searchColors(String(q), {
-        limit: Number(limit),
+        limit: clampLimit(limit),
+        filters: [PUBLIC_ACTIVE_FILTER],
       });
 
       res.json({
@@ -317,16 +330,14 @@ export class SearchController {
    */
   async searchCapacities(req: Request, res: Response) {
     try {
-      const { q = "", limit = 20, offset = 0, isActive = true } = req.query;
+      const { q = "", limit = 20, offset = 0 } = req.query;
 
       const options: SearchOptions = {
-        limit: Number(limit),
-        offset: Number(offset),
+        limit: clampLimit(limit),
+        offset: clampOffset(offset),
       };
 
-      if (isActive !== undefined) {
-        options.filters = [`isActive = ${isActive}`];
-      }
+      options.filters = [PUBLIC_ACTIVE_FILTER];
 
       const results = await meilisearchService.searchCapacities(
         String(q),
@@ -355,7 +366,8 @@ export class SearchController {
       const { q = "", limit = 10 } = req.query;
 
       const results = await meilisearchService.searchCapacities(String(q), {
-        limit: Number(limit),
+        limit: clampLimit(limit),
+        filters: [PUBLIC_ACTIVE_FILTER],
       });
 
       res.json({
@@ -387,8 +399,8 @@ export class SearchController {
       const { q = "", limit = 20, offset = 0 } = req.query;
 
       const options: SearchOptions = {
-        limit: Number(limit),
-        offset: Number(offset),
+        limit: clampLimit(limit),
+        offset: clampOffset(offset),
       };
 
       const results = await meilisearchService.searchCustomers(
@@ -418,7 +430,7 @@ export class SearchController {
       const { q = "", limit = 10 } = req.query;
 
       const results = await meilisearchService.searchCustomers(String(q), {
-        limit: Number(limit),
+        limit: clampLimit(limit),
       });
 
       res.json({
@@ -446,20 +458,25 @@ export class SearchController {
    */
   async globalSearch(req: Request, res: Response) {
     try {
-      const { q = "", limit = 20 } = req.query;
+      const { q = "" } = req.query;
+      const limit = clampLimit(req.query.limit);
 
       const [products, categories, colors, capacities] = await Promise.all([
         meilisearchService.searchProducts(String(q), {
-          limit: Math.ceil(Number(limit) / 2),
+          limit: Math.ceil(limit / 2),
+          filters: [PUBLIC_ACTIVE_FILTER],
         }),
         meilisearchService.searchCategories(String(q), {
-          limit: Math.ceil(Number(limit) / 4),
+          limit: Math.ceil(limit / 4),
+          filters: [PUBLIC_ACTIVE_FILTER],
         }),
         meilisearchService.searchColors(String(q), {
-          limit: Math.ceil(Number(limit) / 8),
+          limit: Math.ceil(limit / 8),
+          filters: [PUBLIC_ACTIVE_FILTER],
         }),
         meilisearchService.searchCapacities(String(q), {
-          limit: Math.ceil(Number(limit) / 8),
+          limit: Math.ceil(limit / 8),
+          filters: [PUBLIC_ACTIVE_FILTER],
         }),
       ]);
 
