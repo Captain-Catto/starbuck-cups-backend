@@ -3,6 +3,7 @@
 // Import all models
 import { AdminUser, AdminUserModel, AdminRole } from "./AdminUser";
 import { AdminRefreshToken, AdminRefreshTokenModel } from "./AdminRefreshToken";
+import { AdminAuditLog, AdminAuditLogModel } from "./AdminAuditLog";
 import { AdminRole as AdminRoleEntity, AdminRolePermission, AdminRoleModel, AdminRolePermissionModel } from "./AdminRole";
 import { Customer, CustomerModel } from "./Customer";
 import { CustomerAddress, CustomerAddressModel } from "./CustomerAddress";
@@ -36,6 +37,7 @@ const models = {
   AdminRefreshToken: AdminRefreshTokenModel(sequelize),
   AdminRole: AdminRoleModel(sequelize),
   AdminRolePermission: AdminRolePermissionModel(sequelize),
+  AdminAuditLog: AdminAuditLogModel(sequelize),
   Customer: CustomerModel(sequelize),
   CustomerAddress: CustomerAddressModel(sequelize),
   CustomerPhone: CustomerPhoneModel(sequelize),
@@ -76,6 +78,7 @@ export {
   AdminRefreshToken,
   AdminRoleEntity,
   AdminRolePermission,
+  AdminAuditLog,
   Customer,
   CustomerAddress,
   CustomerPhone,

@@ -1,4 +1,4 @@
-import { Op, WhereOptions, FindOptions } from "sequelize";
+import { Op, fn, col, WhereOptions, FindOptions } from "sequelize";
 import { Category, AdminUser, ProductCategory } from "../models";
 import { generateVietnameseSlug } from "../utils/vietnamese-slug";
 import { ServiceError } from "../utils/service-error";
@@ -140,12 +140,21 @@ export async function findCategories(filters: CategoryFilters) {
     Category.findAll(queryOptions),
   ]);
 
-  const categoriesWithCount = await Promise.all(
-    categories.map(async (category) => {
-      const productCount = await ProductCategory.count({ where: { categoryId: category.id } });
-      return { ...category.toJSON(), _count: { products: productCount } };
-    })
-  );
+  // One grouped query instead of a COUNT per category
+  const counts = categories.length
+    ? ((await ProductCategory.findAll({
+        where: { categoryId: { [Op.in]: categories.map((c) => c.id) } },
+        attributes: ["categoryId", [fn("COUNT", col("product_id")), "count"]],
+        group: ["categoryId"],
+        raw: true,
+      })) as unknown as Array<{ categoryId: string; count: string }>)
+    : [];
+  const countByCategory = new Map(counts.map((row) => [row.categoryId, Number(row.count)]));
+
+  const categoriesWithCount = categories.map((category) => ({
+    ...category.toJSON(),
+    _count: { products: countByCategory.get(category.id) ?? 0 },
+  }));
 
   const totalPages = limit !== -1 ? Math.ceil(total / limit) : 1;
   return {

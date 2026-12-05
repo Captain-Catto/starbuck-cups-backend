@@ -18,16 +18,12 @@ const commonConfig = {
     timestamps: true,
     underscored: true,
   },
-  ...(shouldUseSSL
-    ? {
-        dialectOptions: {
-          ssl: {
-            require: true,
-            rejectUnauthorized: false,
-          },
-        },
-      }
-    : {}),
+  // The app puts its tables (and SequelizeMeta) in DB_SCHEMA; the CLI has to look there too,
+  // otherwise it would track migrations in a different schema and see everything as pending.
+  dialectOptions: {
+    ...(shouldUseSSL ? { ssl: { require: true, rejectUnauthorized: false } } : {}),
+    ...(process.env.DB_SCHEMA ? { options: `-c search_path=${process.env.DB_SCHEMA},public` } : {}),
+  },
 };
 
 module.exports = {

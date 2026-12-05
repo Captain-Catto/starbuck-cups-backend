@@ -1,4 +1,4 @@
-import { Op, WhereOptions, FindOptions, FindAndCountOptions } from "sequelize";
+import { Op, fn, col, WhereOptions, FindOptions, FindAndCountOptions } from "sequelize";
 import { models } from "../models";
 import { generateVietnameseSlug } from "../utils/vietnamese-slug";
 import { ServiceError } from "../utils/service-error";
@@ -74,12 +74,21 @@ export async function findCapacitiesForAdmin(filters: CapacityFilters) {
 
   const { count: total, rows: capacities } = await Capacity.findAndCountAll(queryOptions);
 
-  const items = await Promise.all(
-    capacities.map(async (capacity) => {
-      const productCount = await Product.count({ where: { capacityId: capacity.id } });
-      return { ...capacity.toJSON(), _count: { products: productCount } };
-    })
-  );
+  // One grouped query instead of a COUNT per capacity (which ran once for every row listed)
+  const counts = capacities.length
+    ? ((await Product.findAll({
+        where: { capacityId: { [Op.in]: capacities.map((c) => c.id) } },
+        attributes: ["capacityId", [fn("COUNT", col("id")), "count"]],
+        group: ["capacityId"],
+        raw: true,
+      })) as unknown as Array<{ capacityId: string; count: string }>)
+    : [];
+  const countByCapacity = new Map(counts.map((row) => [row.capacityId, Number(row.count)]));
+
+  const items = capacities.map((capacity) => ({
+    ...capacity.toJSON(),
+    _count: { products: countByCapacity.get(capacity.id) ?? 0 },
+  }));
 
   const totalPages = limit !== -1 ? Math.ceil(total / limit) : 1;
   return {

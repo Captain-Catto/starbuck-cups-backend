@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ResponseHelper } from "../types/api";
 import { ServiceError } from "../utils/service-error";
 import * as adminUserService from "../services/admin-user.service";
+import { recordAudit } from "../services/admin-audit.service";
 
 const createSchema = z.object({
   username: z.string().trim().min(3, "Tên đăng nhập tối thiểu 3 ký tự").max(50).regex(/^[A-Za-z0-9._-]+$/, "Tên đăng nhập chỉ gồm chữ, số, dấu chấm, gạch dưới và gạch ngang"),
@@ -49,6 +50,7 @@ export const createAdminUser = async (req: Request, res: Response) => {
   if (!validation.success) return invalid(res, validation.error);
   try {
     const user = await adminUserService.createAdminUser(validation.data);
+    await recordAudit(req, { action: "user.create", targetType: "user", targetId: user?.id, targetLabel: user?.username, details: { roleId: validation.data.roleId } });
     return res.status(201).json(ResponseHelper.success(user));
   } catch (err) {
     return handleError(res, err, "create admin user");
@@ -61,6 +63,10 @@ export const updateAdminUser = async (req: Request, res: Response) => {
   if (!validation.success) return invalid(res, validation.error);
   try {
     const user = await adminUserService.updateAdminUser(req.user.userId, req.params.id, validation.data);
+    const target = { targetType: "user" as const, targetId: req.params.id, targetLabel: user?.username };
+    if (validation.data.roleId) await recordAudit(req, { action: "user.change_role", ...target, details: { roleId: validation.data.roleId } });
+    if (validation.data.isActive !== undefined) await recordAudit(req, { action: validation.data.isActive ? "user.unlock" : "user.lock", ...target });
+    if (validation.data.username || validation.data.email) await recordAudit(req, { action: "user.update", ...target });
     return res.status(200).json(ResponseHelper.success(user));
   } catch (err) {
     return handleError(res, err, "update admin user");
@@ -72,7 +78,8 @@ export const resetAdminUserPassword = async (req: Request, res: Response) => {
   const validation = resetPasswordSchema.safeParse(req.body);
   if (!validation.success) return invalid(res, validation.error);
   try {
-    await adminUserService.resetAdminUserPassword(req.user.userId, req.params.id, validation.data.password);
+    const target = await adminUserService.resetAdminUserPassword(req.user.userId, req.params.id, validation.data.password);
+    await recordAudit(req, { action: "user.reset_password", targetType: "user", targetId: req.params.id, targetLabel: target.username });
     return res.status(200).json(ResponseHelper.success({ message: "Password reset successfully" }));
   } catch (err) {
     return handleError(res, err, "reset admin user password");

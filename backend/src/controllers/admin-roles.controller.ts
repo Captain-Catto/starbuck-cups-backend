@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ResponseHelper } from "../types/api";
 import { ServiceError } from "../utils/service-error";
 import * as roleService from "../services/admin-role.service";
+import { recordAudit } from "../services/admin-audit.service";
 
 const roleSchema = z.object({
   name: z.string().trim().min(2, "Tên vai trò tối thiểu 2 ký tự").max(100),
@@ -36,7 +37,9 @@ export const createRole = async (req: Request, res: Response) => {
   const validation = roleSchema.safeParse(req.body);
   if (!validation.success) return res.status(400).json(ResponseHelper.error("Validation failed", "VALIDATION_ERROR", validation.error.issues));
   try {
-    return res.status(201).json(ResponseHelper.success(await roleService.createRole(validation.data)));
+    const role = await roleService.createRole(validation.data);
+    await recordAudit(req, { action: "role.create", targetType: "role", targetId: role.id, targetLabel: role.name, details: { permissions: role.permissions.length } });
+    return res.status(201).json(ResponseHelper.success(role));
   } catch (err) {
     return handleError(res, err, "create role");
   }
@@ -46,7 +49,9 @@ export const updateRole = async (req: Request, res: Response) => {
   const validation = roleSchema.safeParse(req.body);
   if (!validation.success) return res.status(400).json(ResponseHelper.error("Validation failed", "VALIDATION_ERROR", validation.error.issues));
   try {
-    return res.status(200).json(ResponseHelper.success(await roleService.updateRole(req.params.id, validation.data)));
+    const role = await roleService.updateRole(req.params.id, validation.data);
+    await recordAudit(req, { action: "role.update", targetType: "role", targetId: role.id, targetLabel: role.name, details: { permissions: role.permissions.length } });
+    return res.status(200).json(ResponseHelper.success(role));
   } catch (err) {
     return handleError(res, err, "update role");
   }
@@ -54,7 +59,8 @@ export const updateRole = async (req: Request, res: Response) => {
 
 export const deleteRole = async (req: Request, res: Response) => {
   try {
-    await roleService.deleteRole(req.params.id);
+    const removed = await roleService.deleteRole(req.params.id);
+    await recordAudit(req, { action: "role.delete", targetType: "role", targetId: req.params.id, targetLabel: removed.name });
     return res.status(200).json(ResponseHelper.success({ message: "Role deleted" }));
   } catch (err) {
     return handleError(res, err, "delete role");

@@ -209,4 +209,5 @@ export async function deleteRole(id: string) {
 
   await role.destroy();
   await invalidateRoleCache(id);
+  return { name: role.name };
 }

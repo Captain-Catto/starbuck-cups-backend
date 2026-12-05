@@ -3,8 +3,14 @@ module.exports = {
   testEnvironment: "node",
   roots: ["<rootDir>/src"],
   testMatch: ["**/__tests__/**/*.ts", "**/?(*.)+(spec|test).ts"],
+  // Type checking is done by `tsc`; transpile-only keeps the test run fast and light on memory
   transform: {
-    "^.+\\.ts$": "ts-jest",
+    "^.+\\.ts$": ["ts-jest", { isolatedModules: true, diagnostics: false }],
+  },
+  moduleNameMapper: {
+    "^@/(.*)$": "<rootDir>/src/$1",
+    // uuid is ESM-only in v14 and jest runs CommonJS
+    "^uuid$": "<rootDir>/src/test/uuid-shim.js",
   },
   collectCoverageFrom: [
     "src/**/*.ts",

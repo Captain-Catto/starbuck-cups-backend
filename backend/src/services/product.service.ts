@@ -36,6 +36,7 @@ export interface ProductFilters {
   isActive?: string;
   isDeleted?: string;
   isFeatured?: string;
+  isPinned?: string;
   categorySlug?: string;
   colorSlug?: string;
   minCapacity?: string;
@@ -76,6 +77,10 @@ export interface PublicProductFilters {
   minCapacity?: string;
   maxCapacity?: string;
   isFeatured?: string;
+  // Comma-separated category ids: products in ANY of them (used for "related products")
+  categoryIds?: string;
+  // Leave this product out, e.g. the one being viewed
+  excludeProductId?: string;
   locale?: string;
   sortBy?: string;
   sortOrder?: string;
@@ -102,6 +107,8 @@ export interface ProductUpdateData {
 export interface ProductUpdateWithFilesData extends ProductUpdateData {
   keepExistingImages?: boolean;
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const ADMIN_SORT_FIELDS = new Set(["name", "stockQuantity", "createdAt", "updatedAt", "isFeatured"]);
 const PUBLIC_SORT_FIELDS = new Set(["name", "createdAt", "isFeatured"]);
@@ -332,7 +339,7 @@ async function upsertTranslations(
 export async function findProducts(filters: ProductFilters) {
   const {
     page = "1", limit = "20", search = "", isActive = "all", isDeleted = "false",
-    isFeatured = "all", categorySlug, colorSlug, minCapacity, maxCapacity,
+    isFeatured = "all", isPinned, categorySlug, colorSlug, minCapacity, maxCapacity,
     locale, sortBy = "createdAt", sortOrder = "desc", lowStock = "false", lowStockThreshold = "1",
   } = filters;
 
@@ -347,6 +354,7 @@ export async function findProducts(filters: ProductFilters) {
   else if (isDeleted === "true") (where as Record<string, unknown>)["isDeleted"] = true;
   if (isActive !== "all") (where as Record<string, unknown>)["isActive"] = isActive === "true";
   if (isFeatured !== "all") (where as Record<string, unknown>)["isFeatured"] = isFeatured === "true";
+  if (isPinned === "true") (where as Record<string, unknown>)["pinnedAt"] = { [Op.ne]: null };
   if (search) (where as Record<symbol, unknown>)[Op.or] = buildLocalizedSearchConditions(search, true);
   if (lowStock === "true") (where as Record<string, unknown>)["stockQuantity"] = { [Op.lte]: parseInt(lowStockThreshold) };
 
@@ -688,7 +696,7 @@ export async function findLowStockProducts(filters: LowStockFilters) {
 export async function findPublicProducts(filters: PublicProductFilters) {
   const {
     page = "1", limit = "20", search = "", category, categorySlug, color, colorSlug,
-    capacity, capacitySlug, minCapacity, maxCapacity, isFeatured = "all", locale, sortBy = "createdAt", sortOrder = "desc",
+    capacity, capacitySlug, minCapacity, maxCapacity, isFeatured = "all", categoryIds, excludeProductId, locale, sortBy = "createdAt", sortOrder = "desc",
   } = filters;
 
   const requestedLocale = normalizeLocale(locale);
@@ -700,12 +708,16 @@ export async function findPublicProducts(filters: PublicProductFilters) {
   const where: WhereOptions = { isActive: true, isDeleted: false, stockQuantity: { [Op.gt]: 0 } };
   if (search) Object.assign(where, { [Op.or]: buildLocalizedSearchConditions(search) });
   if (isFeatured !== "all") (where as Record<string, unknown>)["isFeatured"] = isFeatured === "true";
+  if (excludeProductId && UUID_PATTERN.test(excludeProductId)) (where as Record<string, unknown>)["id"] = { [Op.ne]: excludeProductId };
 
   const categorySlugValue = category || categorySlug;
+  const categoryIdList = (categoryIds ?? "").split(",").map((id) => id.trim()).filter((id) => UUID_PATTERN.test(id));
   const colorSlugValue = color || colorSlug;
   const capacitySlugValue = capacity || capacitySlug;
 
-  const categoryWhere: WhereOptions = categorySlugValue ? { slug: categorySlugValue } : {};
+  const categoryWhere: WhereOptions = categorySlugValue
+    ? { slug: categorySlugValue }
+    : categoryIdList.length ? { id: { [Op.in]: categoryIdList } } : {};
   const colorWhere: WhereOptions = colorSlugValue ? { slug: colorSlugValue } : {};
   const capacityWhere = capacitySlugValue ? { slug: capacitySlugValue } : buildCapacityWhere(minCapacity, maxCapacity);
 

@@ -189,7 +189,7 @@ export async function resetAdminUserPassword(actorId: string, id: string, passwo
   }
   assertStrongPassword(password);
 
-  const target = await AdminUser.findByPk(id, { attributes: ["id"] });
+  const target = await AdminUser.findByPk(id, { attributes: ["id", "username"] });
   if (!target) throw new ServiceError(404, "ADMIN_USER_NOT_FOUND", "Không tìm thấy tài khoản");
 
   await sequelize.transaction(async (t) => {
@@ -199,4 +199,5 @@ export async function resetAdminUserPassword(actorId: string, id: string, passwo
     );
   });
   await revokeSessions(id);
+  return { username: target.username };
 }

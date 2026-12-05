@@ -1,6 +1,7 @@
 import { getErrorMessage, getErrorProperty } from "@/utils/error-helpers";
 import { logger } from "@/utils/logger";
-import { google, drive_v3 } from "googleapis";
+// The Drive-only client: the full "googleapis" package bundles every Google API (~190 MB).
+import { auth as googleAuth, drive, drive_v3 } from "@googleapis/drive";
 import { v4 as uuidv4 } from "uuid";
 import path from "path";
 import { Readable } from "stream";
@@ -17,7 +18,7 @@ export class GoogleDriveService {
 
   constructor() {
     // Initialize Google Drive API with OAuth2
-    const auth = new google.auth.OAuth2(
+    const auth = new googleAuth.OAuth2(
       process.env.GOOGLE_DRIVE_CLIENT_ID,
       process.env.GOOGLE_DRIVE_CLIENT_SECRET,
       "https://developers.google.com/oauthplayground" // Redirect URI
@@ -27,7 +28,7 @@ export class GoogleDriveService {
       refresh_token: process.env.GOOGLE_DRIVE_REFRESH_TOKEN,
     });
 
-    this.drive = google.drive({ version: "v3", auth });
+    this.drive = drive({ version: "v3", auth });
     this.folderId = process.env.GOOGLE_DRIVE_FOLDER_ID || "root";
   }
 

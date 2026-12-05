@@ -33,7 +33,9 @@ COPY --from=build /app/migrations ./migrations
 COPY --from=build /app/.sequelizerc ./.sequelizerc
 COPY --from=build /app/assets ./assets
 
-RUN mkdir -p /app/uploads && chown -R node:node /app
+# Only the directories the app writes to belong to node. A recursive chown of /app would copy
+# every file (node_modules included) into a new image layer, roughly doubling the image size.
+RUN mkdir -p /app/uploads /app/logs && chown node:node /app /app/uploads /app/logs
 
 USER node
 

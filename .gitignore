@@ -1,0 +1,8 @@
+# Server-specific configuration and secrets stay out of git
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+node_modules/
+*.log
